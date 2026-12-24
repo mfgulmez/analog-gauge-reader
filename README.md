@@ -13,7 +13,7 @@ A PyQt6 desktop application for reading analog manometer (pressure gauge) values
 
 ---
 
-## 🔬 How the Algorithm Works
+## 🔬 Methodology
 
 The reading pipeline in `model.py` (`preprocess_frame` and `evaluate_predictions`) combines dual-model object detection, OCR, geometric perspective correction, and robust linear regression:
 
