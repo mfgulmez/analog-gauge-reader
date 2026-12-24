@@ -1,4 +1,4 @@
-# ManometerApp
+# Analog Pressure Gauge Reader
 
 A PyQt6 desktop application for reading analog manometer (pressure gauge) values from live camera feeds or uploaded images using dual YOLOv8 models and EasyOCR.
 
