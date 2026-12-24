@@ -13,6 +13,40 @@ A PyQt6 desktop application for reading analog manometer (pressure gauge) values
 
 ---
 
+## 🔬 How the Algorithm Works
+
+The reading pipeline in `model.py` (`preprocess_frame` and `evaluate_predictions`) combines dual-model object detection, OCR, geometric perspective correction, and robust linear regression:
+
+1. **Preprocessing (`preprocess_frame`)**
+   - Resizes the input frame while preserving aspect ratio and applies letterbox padding (`(114, 114, 114)`) to `640×640`.
+   - Produces a **clean** padded frame (for OCR and overlay rendering) and a **contrast-enhanced** frame using CLAHE (`clipLimit=3.0`, `tileGridSize=(8, 8)`) on the LAB L-channel (for YOLO inference).
+
+2. **Dual-YOLO Detection (`App.py` → `evaluate_predictions`)**
+   - Runs both YOLOv8 models on the enhanced frame (`conf=0.15`, `iou=0.5`).
+   - The **primary model** detects the gauge plate (`class 1`), scale number boxes (`class 4`, filtered at `conf > 0.4`), and needle tip (`class 5`).
+   - The **secondary model** detects the needle pivot/base (`class 0`), max marker (`class 1`), min marker (`class 2`), and needle tip (`class 3`), filtering base/tip candidates inside the detected plate bounds when available.
+   - If min/max markers are missing, the lowest and highest OCR number positions are used as fallbacks.
+
+3. **Scale Number OCR (`extract_ocr`)**
+   - Crops each detected number region from the clean frame, upscales by `2×` (`INTER_CUBIC`), converts to grayscale, and applies Otsu binarization.
+   - Extracts numeric values with `EasyOCR` (`['en']`), normalizing commas and dash-like characters (`~`, `"`, `—`).
+
+4. **Ellipse-Based Perspective Rectification (`rectify_points`)**
+   - When at least 5 OCR number centers are detected, fits an ellipse (`cv2.fitEllipse`) to estimate perspective tilt.
+   - Applies two sanity checks before rectifying: the ellipse center must lie within `25%` of the average radius from the needle pivot, and the aspect ratio (`minor_axis / major_axis`) must be `<= 0.8`.
+   - Un-warps the needle tip, min/max markers, and OCR centers around the pivot by rotating into the ellipse frame, scaling the minor axis by `major_axis / minor_axis`, and rotating back.
+
+5. **Angle Normalization & Robust Calibration (`midpoint_correction`)**
+   - Converts rectified points into `[0°, 360°)` angles around the needle pivot (`calculate_angle`), automatically detecting and handling reflex/counter-clockwise scales.
+   - Fits `value = slope * angle + intercept` using `robust_linear_fit` (pairwise median slope and median intercept to reject OCR outliers, followed by `np.polyfit` on inliers).
+   - Extrapolates start/end scale values and snaps them to standard gauge ranges (`snap_to_standard_range`).
+
+6. **Pressure Interpolation (`angle_to_pressure`)**
+   - Computes the needle tip's angle relative to the start angle (with wrap-around handling near the start/end boundary) and linearly interpolates:
+     `pressure = (angle / angleCover) * (ocrMax - ocrMin) + ocrMin`
+
+---
+
 ## 📦 Requirements
 
 Install Python dependencies:
